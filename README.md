@@ -84,7 +84,7 @@ O SQL Database guarda os funcionários. Cada inclusão, atualização e remoçã
 
 ## Executar localmente
 
-1. Instale o SDK do .NET compatível com o `TargetFramework` do arquivo `trilha-net-azure-desafio.csproj`.
+1. Instale o **SDK do .NET 10 (LTS)**. O projeto usa `net10.0` e os pacotes do Entity Framework Core usam a versão `10.0.16`.
 2. Crie um banco SQL e uma conta de armazenamento com suporte a Azure Table (ou use recursos já existentes).
 3. Configure as chaves `ConnectionStrings:ConexaoPadrao`, `ConnectionStrings:SAConnectionString` e `ConnectionStrings:AzureTableName` em **User Secrets** ou variáveis de ambiente. Para User Secrets, no diretório do projeto, inicialize o recurso e defina cada valor:
 
@@ -99,9 +99,11 @@ O SQL Database guarda os funcionários. Cada inclusão, atualização e remoçã
 4. Aplique a migration existente no banco:
 
    ```bash
-   dotnet tool install --global dotnet-ef --version 6.0.6
+   dotnet tool install --global dotnet-ef --version 10.0.16
    dotnet ef database update
    ```
+
+   Se você já tiver uma versão anterior do `dotnet-ef` instalada globalmente, atualize-a com `dotnet tool update --global dotnet-ef --version 10.0.16`.
 
 5. Inicie a API e abra o Swagger:
 
@@ -132,7 +134,7 @@ Os nomes dos botões podem variar um pouco conforme o idioma e as atualizações
 3. **Copiar a connection string da conta:** na conta de armazenamento, abra **Segurança + rede** > **Chaves de acesso** e copie a **Connection string** de `key1`. Trate-a como senha: não a envie em mensagens nem a salve no repositório. Esta será a configuração `ConnectionStrings__SAConnectionString`.
 4. **Criar o banco SQL:** pesquise **Bancos de dados SQL** > **Criar**. Crie um novo servidor SQL quando solicitado, anotando o nome do servidor, o login administrador e a senha em local seguro. Escolha um nível de computação econômico para desenvolvimento e crie o banco. No recurso do servidor, abra **Rede** e habilite o acesso público. Para a primeira configuração, adicione o IP do seu computador às regras de firewall se for executar a migration localmente. Para o App Service, adicione também uma regra de firewall para permitir conexões dos serviços Azure, ou configure uma opção de rede privada mais restritiva. A regra ampla de serviços Azure é mais simples para estudo, mas não é a recomendação para produção.
 5. **Montar a connection string SQL:** no banco, abra **Strings de conexão** e escolha **ADO.NET**. Copie o modelo e substitua banco, usuário e senha. O valor será `ConnectionStrings__ConexaoPadrao`. Não compartilhe nem faça commit desse valor. Antes de continuar, execute localmente `dotnet ef database update` com essa string para criar a tabela `Funcionarios`.
-6. **Criar o App Service:** pesquise **Aplicativo Web** > **Criar**. Selecione o grupo, dê um nome globalmente único à aplicação, escolha **Código**, o sistema operacional e o runtime .NET compatível com o `TargetFramework` do projeto. Escolha um plano de App Service econômico para testes e crie. O App Service será o endereço HTTPS público da API.
+6. **Criar o App Service:** pesquise **Aplicativo Web** > **Criar**. Selecione o grupo, dê um nome globalmente único à aplicação, escolha **Código**, o sistema operacional e o runtime **.NET 10**. Escolha um plano de App Service econômico para testes e crie. O App Service será o endereço HTTPS público da API.
 7. **Configurar as variáveis da API:** abra o App Service > **Configuração** > **Configurações do aplicativo** e adicione:
 
    | Nome | Valor |
@@ -145,4 +147,4 @@ Os nomes dos botões podem variar um pouco conforme o idioma e as atualizações
 8. **Publicar a API:** no diretório do projeto, publique com `dotnet publish -c Release`. Publique a saída no App Service pelo Visual Studio, pela extensão Azure do VS Code ou pelo método de implantação configurado no próprio App Service. Não publique arquivos de configuração que contenham segredos. Confirme que a implantação terminou sem erros.
 9. **Testar na nuvem:** abra `https://<nome-do-app>.azurewebsites.net/swagger`. Cadastre um funcionário pelo `POST`, consulte pelo `GET`, atualize pelo `PUT` e remova pelo `DELETE`. No portal, abra **Navegador de armazenamento** da conta > **Tabelas** e verifique a tabela `FuncionarioLog` e os registros de cada operação.
 
-> **Atenção ao runtime:** este projeto foi originalmente criado para .NET 6, que já encerrou o suporte oficial. Antes da implantação, use um runtime ainda suportado pelo Azure App Service e atualize o `TargetFramework` e os pacotes .NET do projeto para uma versão LTS suportada. Não escolha um runtime diferente do framework usado para compilar a aplicação.
+> **Runtime:** o projeto usa .NET 10 LTS (`net10.0`), Entity Framework Core 10.0.16 e Swashbuckle 10.3.1. Se o App Service não oferecer .NET 10 na região ou no sistema operacional escolhido, confirme a disponibilidade antes de criar o recurso ou publique a aplicação como contêiner Linux com o runtime .NET 10.
