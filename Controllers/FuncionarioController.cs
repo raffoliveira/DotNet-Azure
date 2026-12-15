@@ -1,4 +1,5 @@
 using Azure.Data.Tables;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Mvc;
 using TrilhaNetAzureDesafio.Context;
 using TrilhaNetAzureDesafio.Models;
@@ -22,6 +23,12 @@ public class FuncionarioController : ControllerBase
 
     private TableClient GetTableClient()
     {
+        if (string.IsNullOrWhiteSpace(_connectionString))
+            throw new InvalidOperationException("Configure ConnectionStrings:SAConnectionString para habilitar o registro de logs.");
+
+        if (string.IsNullOrWhiteSpace(_tableName))
+            throw new InvalidOperationException("Configure ConnectionStrings:AzureTableName para habilitar o registro de logs.");
+
         var serviceClient = new TableServiceClient(_connectionString);
         var tableClient = serviceClient.GetTableClient(_tableName);
 
@@ -30,9 +37,9 @@ public class FuncionarioController : ControllerBase
     }
 
     [HttpGet("{id}")]
-    public IActionResult ObterPorId(int id)
+    public async Task<IActionResult> ObterPorId(int id)
     {
-        var funcionario = _context.Funcionarios.Find(id);
+        var funcionario = await _context.Funcionarios.FindAsync(id);
 
         if (funcionario == null)
             return NotFound();
@@ -41,58 +48,83 @@ public class FuncionarioController : ControllerBase
     }
 
     [HttpPost]
-    public IActionResult Criar(Funcionario funcionario)
+    public async Task<IActionResult> Criar(Funcionario funcionario)
     {
+        await using var transaction = await _context.Database.BeginTransactionAsync();
         _context.Funcionarios.Add(funcionario);
-        // TODO: Chamar o método SaveChanges do _context para salvar no Banco SQL
+        await _context.SaveChangesAsync();
 
-        var tableClient = GetTableClient();
-        var funcionarioLog = new FuncionarioLog(funcionario, TipoAcao.Inclusao, funcionario.Departamento, Guid.NewGuid().ToString());
-
-        // TODO: Chamar o método UpsertEntity para salvar no Azure Table
+        await RegistrarLogAsync(funcionario, TipoAcao.Inclusao);
+        await transaction.CommitAsync();
 
         return CreatedAtAction(nameof(ObterPorId), new { id = funcionario.Id }, funcionario);
     }
 
     [HttpPut("{id}")]
-    public IActionResult Atualizar(int id, Funcionario funcionario)
+    public async Task<IActionResult> Atualizar(int id, Funcionario funcionario)
     {
-        var funcionarioBanco = _context.Funcionarios.Find(id);
+        var funcionarioBanco = await _context.Funcionarios.FindAsync(id);
 
         if (funcionarioBanco == null)
             return NotFound();
 
         funcionarioBanco.Nome = funcionario.Nome;
         funcionarioBanco.Endereco = funcionario.Endereco;
-        // TODO: As propriedades estão incompletas
+        funcionarioBanco.Ramal = funcionario.Ramal;
+        funcionarioBanco.EmailProfissional = funcionario.EmailProfissional;
+        funcionarioBanco.Departamento = funcionario.Departamento;
+        funcionarioBanco.Salario = funcionario.Salario;
+        funcionarioBanco.DataAdmissao = funcionario.DataAdmissao;
 
-        // TODO: Chamar o método de Update do _context.Funcionarios para salvar no Banco SQL
-        _context.SaveChanges();
-
-        var tableClient = GetTableClient();
-        var funcionarioLog = new FuncionarioLog(funcionarioBanco, TipoAcao.Atualizacao, funcionarioBanco.Departamento, Guid.NewGuid().ToString());
-
-        // TODO: Chamar o método UpsertEntity para salvar no Azure Table
+        await using var transaction = await _context.Database.BeginTransactionAsync();
+        await _context.SaveChangesAsync();
+        await RegistrarLogAsync(funcionarioBanco, TipoAcao.Atualizacao);
+        await transaction.CommitAsync();
 
         return Ok();
     }
 
     [HttpDelete("{id}")]
-    public IActionResult Deletar(int id)
+    public async Task<IActionResult> Deletar(int id)
     {
-        var funcionarioBanco = _context.Funcionarios.Find(id);
+        var funcionarioBanco = await _context.Funcionarios.FindAsync(id);
 
         if (funcionarioBanco == null)
             return NotFound();
 
-        // TODO: Chamar o método de Remove do _context.Funcionarios para salvar no Banco SQL
-        _context.SaveChanges();
+        await using var transaction = await _context.Database.BeginTransactionAsync();
+        _context.Funcionarios.Remove(funcionarioBanco);
+        await _context.SaveChangesAsync();
 
-        var tableClient = GetTableClient();
-        var funcionarioLog = new FuncionarioLog(funcionarioBanco, TipoAcao.Remocao, funcionarioBanco.Departamento, Guid.NewGuid().ToString());
-
-        // TODO: Chamar o método UpsertEntity para salvar no Azure Table
+        await RegistrarLogAsync(funcionarioBanco, TipoAcao.Remocao);
+        await transaction.CommitAsync();
 
         return NoContent();
+    }
+
+    private async Task RegistrarLogAsync(Funcionario funcionario, TipoAcao tipoAcao)
+    {
+        var tableClient = GetTableClient();
+        var funcionarioLog = new FuncionarioLog(
+            funcionario,
+            tipoAcao,
+            funcionario.Id.ToString(),
+            Guid.NewGuid().ToString());
+
+        var entidade = new TableEntity(funcionarioLog.PartitionKey, funcionarioLog.RowKey)
+        {
+            [nameof(Funcionario.Id)] = funcionarioLog.Id,
+            [nameof(Funcionario.Nome)] = funcionarioLog.Nome,
+            [nameof(Funcionario.Endereco)] = funcionarioLog.Endereco,
+            [nameof(Funcionario.Ramal)] = funcionarioLog.Ramal,
+            [nameof(Funcionario.EmailProfissional)] = funcionarioLog.EmailProfissional,
+            [nameof(Funcionario.Departamento)] = funcionarioLog.Departamento,
+            [nameof(Funcionario.Salario)] = funcionarioLog.Salario,
+            [nameof(Funcionario.DataAdmissao)] = funcionarioLog.DataAdmissao,
+            [nameof(FuncionarioLog.TipoAcao)] = (int)funcionarioLog.TipoAcao,
+            [nameof(FuncionarioLog.JSON)] = funcionarioLog.JSON
+        };
+
+        await tableClient.UpsertEntityAsync(entidade);
     }
 }
